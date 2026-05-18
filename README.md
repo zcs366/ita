@@ -20,7 +20,28 @@
 - 总成本：~$925 USD（约 6,700 RMB）
 - 核心人力：张成市（日均1h）
 - 里程碑：3个（M1 编码器 / M2 验证+Steering / M3 论文+分发）
-- 压缩率目标：500行 Python → 200字节语义编码（~1000:1）
+| 压缩率目标 | 500行 Python → 200字节语义编码（~1000:1） |
+
+## 回归测试护城河（HL风格）
+
+受《Learning Beyond Gradients》(Jiayi Weng, OpenAI 2026) 启发，ITA内置HL式回归测试系统：
+
+| 层级 | 内容 | 用例数 | 生效时间 |
+|------|------|--------|---------|
+| 🔴 P0 | 执行等价检查（exact/type_preserved/exception） | — | 框架已就位 |
+| ✅ Base | factorial/quicksort/merge_dicts | 3 | M1首周 |
+| ✅ Edge | 空值/lambda/递归边界 | 3 | M1第四周 |
+| ✅ Regression | off-by-one/除零保护 | 2 | 首次修复后追加 |
+| 🔲 Core | 核心函数集回归池 | 500 | M1验收前 |
+
+每次编码器改动：`python -m pytest tests/test_regression.py` —通过才可合并。增量模式只跑变更用例。
+
+## 耦合复杂度与压缩预算（核战队审计指标）
+
+| 指标 | 当前值 | 工具 | 阈值 |
+|------|--------|------|------|
+| 🔴 耦合复杂度 (0→1) | avg 0.1715 (健康) | `python src/complexity.py` | ≥0.4 = 需重构 |
+| 🔴 压缩预算 | 10.0/10.0 (健康) | `python src/budget.py` | ≤0 或连续5次无压缩=冻结 |
 
 ## 路线图
 
@@ -36,6 +57,7 @@
 - 提取隐状态 → 极小的投影层 + FSQ 量化器
 - 解码时用投影层恢复向量 + 开源模型 Generation Head 引导生成
 - 连续模式 → FSQ → 连续+离散双模式
+- **iFSQ集成**（2026-05-18）：FSQ量化器已升级为soft rounding（soft_round_ste替代round_ste），训练更稳定，FID预计降12%+
 
 ## 目录结构
 
