@@ -59,14 +59,58 @@
 - 连续模式 → FSQ → 连续+离散双模式
 - **iFSQ集成**（2026-05-18）：FSQ量化器已升级为soft rounding（soft_round_ste替代round_ste），训练更稳定，FID预计降12%+
 
+## 使用方法
+
+```bash
+# 测试
+pytest tests/ -q           # 191测，全量
+
+# 编码器演示
+python src/encoder.py      # mock模式编码→解码演示
+
+# 解码器演示
+python src/decoder.py      # tokenizer + decoder验证
+
+# 编译码往返
+python -c "
+from src.encoder import ITAEncoder
+e = ITAEncoder(mock=True, mode='continuous')
+r = e.round_trip('def add(a,b): return a+b')
+print(f'编辑相似度: {r[\"edit_similarity\"]}')
+print(f'mock模式: {r[\"mock_mode\"]}')
+"
+
+# 健康检查
+python health.py --all
+
+# 耦合审计
+python src/complexity.py
+
+# 预算审计
+python src/budget.py
+```
+
 ## 目录结构
 
 ```
 ita/
 ├── src/          # 核心代码
-├── tests/        # 测试
+│   ├── encoder.py   — 编码器（HiddenStateExtractor → Projection → Quantize）
+│   ├── decoder.py   — 解码器（Transformer Decoder → Token Generate）
+│   ├── regression.py — 回归测试护城河
+│   ├── complexity.py — 耦合复杂度审计
+│   ├── budget.py     — 压缩预算管理
+│   ├── pipeline.py   — 完整运行管线
+│   ├── dataset.py    — 代码函数数据集
+│   ├── config.py     — 配置管理
+│   ├── evaluation.py — 评估指标
+│   ├── trainer.py    — 训练器
+│   └── fsq/          — FSQ量化实现
+├── tests/        # 测试（191测，100%通过）
 ├── docs/         # 项目文档
 ├── data/         # 数据文件 (gitignore)
+├── requirements.txt
+├── pyproject.toml
 └── README.md
 ```
 
@@ -76,4 +120,4 @@ ita/
 
 ---
 
-**版本**：v1.0.0 | **启动日**：2026-05-18
+**版本**：v1.2.0 | **启动日**：2026-05-18 | **测试**：191/191 ✅

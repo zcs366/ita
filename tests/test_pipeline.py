@@ -56,9 +56,11 @@ class TestPipeline:
 
     def test_pipeline_project_root_configurable(self):
         """可以指定项目目录"""
-        pipeline = ITAPipeline(project_root="/tmp")
-        report = pipeline.run_audit()
-        assert report.module_count == 0  # /tmp 没有 .py 文件
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            pipeline = ITAPipeline(project_root=tmp)
+            report = pipeline.run_audit()
+            assert report.module_count == 0  # 临时目录没有 .py 文件
 
     def test_health_cli_importable(self):
         """health.py 可导入"""

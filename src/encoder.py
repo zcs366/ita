@@ -31,6 +31,8 @@ import torch.nn as nn
 
 logger = logging.getLogger(__name__)
 
+from src.decoder import ITADecoder
+
 
 # ═══════════════════════════════════════════════
 # 数据类型
@@ -389,6 +391,13 @@ class ITAEncoder(nn.Module):
         else:
             self.quantizer = None
 
+        # 4. 解码器
+        self.decoder = ITADecoder(
+            d_model=latent_dim,
+            mock=mock,
+            device=self.device_str,
+        )
+
         logger.info(f"ITAEncoder initialized: "
                     f"mode={mode}, latent_dim={latent_dim}, "
                     f"extractor_dim={self.extractor.hidden_dim}")
@@ -444,6 +453,8 @@ class ITAEncoder(nn.Module):
     def decode(self, latent: LatentCode) -> str:
         """解码：隐空间表示 → 代码
 
+        委托给 ITADecoder 进行 transformer 解码。
+
         Args:
             latent: 编码器输出的 LatentCode
 
@@ -454,20 +465,13 @@ class ITAEncoder(nn.Module):
             # mock模式：直接返回原始代码（模拟完美重建）
             return latent.code_text
 
-        # 从FSQ索引重建
-        if latent.indices is not None and self.quantizer is not None:
-            z_q = self.quantizer.decode_from_indices(latent.indices)
-            z = z_q
-        elif latent.continuous is not None:
-            z = latent.continuous
-        else:
-            raise ValueError("LatentCode没有可用的隐空间表示")
-
-        # 逆投影回隐状态空间
-        h = self.projection.inverse_forward(z)  # (1, hidden_dim)
-
-        # 解码隐状态 → 代码（需要生成模型，暂用mock返回原文）
-        return self._decode_hidden(h, latent.code_text)
+        # 委托给 ITADecoder 解码
+        reconstructed, metrics = self.decoder.decode_latent(
+            latent, max_len=512
+        )
+        if not metrics.get("success", True):
+            logger.warning(f"Decode metrics indicate issue: {metrics}")
+        return reconstructed
 
     def _decode_hidden(self, h: torch.Tensor,
                        original_code: str) -> str:
