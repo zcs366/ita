@@ -66,13 +66,14 @@ class HiddenStateExtractor(nn.Module):
 
     # 支持的模型及其隐状态维度
     SUPPORTED_MODELS = {
+        "answerdotai/ModernBERT-base": 768,
         "Qwen/Qwen2.5-Coder-0.5B-Instruct": 896,
         "Qwen/Qwen2.5-Coder-1.5B-Instruct": 1536,
         "Qwen/Qwen2.5-Coder-7B-Instruct": 3584,
         "deepseek-ai/deepseek-coder-1.3b-instruct": 2048,
     }
 
-    def __init__(self, model_name: str = "Qwen/Qwen2.5-Coder-0.5B-Instruct",
+    def __init__(self, model_name: str = "answerdotai/ModernBERT-base",
                  device: str = "auto", mock: bool = False):
         super().__init__()
         self.model_name = model_name
@@ -105,14 +106,13 @@ class HiddenStateExtractor(nn.Module):
 
         logger.info(f"正在加载模型: {self.model_name}")
         try:
-            from transformers import AutoModelForCausalLM, AutoTokenizer
+            from transformers import AutoModel, AutoTokenizer
             self._tokenizer = AutoTokenizer.from_pretrained(
-                self.model_name, trust_remote_code=True)
-            self._model = AutoModelForCausalLM.from_pretrained(
+                self.model_name)
+            self._model = AutoModel.from_pretrained(
                 self.model_name,
-                torch_dtype=torch.float16 if self.device == "cuda" else torch.float32,
+                torch_dtype=torch.float32,
                 device_map="auto" if self.device == "cuda" else None,
-                trust_remote_code=True,
             ).to(self.device)
             self._model.eval()
             self._loaded = True
@@ -137,7 +137,7 @@ class HiddenStateExtractor(nn.Module):
             code_text: Python函数源码字符串
 
         Returns:
-            hidden_state: (1, hidden_dim) 最后一层隐状态池化向量
+            hidden_state: (1, hidden_dim) Layer 1隐状态池化向量
         """
         self.load()
 
@@ -166,7 +166,7 @@ class HiddenStateExtractor(nn.Module):
         return vec
 
     def _real_extract(self, code_text: str) -> torch.Tensor:
-        """真实模式：通过Transformer提取最后一层隐状态"""
+        """真实模式：通过Transformer提取Layer 1隐状态"""
         import torch.nn.functional as F
 
         inputs = self._tokenizer(
@@ -178,9 +178,9 @@ class HiddenStateExtractor(nn.Module):
             outputs = self._model(
                 **inputs, output_hidden_states=True)
 
-        # 取最后一层的均值池化
-        last_hidden = outputs.hidden_states[-1]  # (1, seq_len, hidden_dim)
-        pooled = last_hidden.mean(dim=1)          # (1, hidden_dim)
+        # 取Layer 1的均值池化（Layer-Scanner最优层）
+        layer1_hidden = outputs.hidden_states[1]  # (1, seq_len, hidden_dim)
+        pooled = layer1_hidden.mean(dim=1)          # (1, hidden_dim)
 
         # L2归一化
         pooled = F.normalize(pooled, p=2, dim=-1)
@@ -359,7 +359,7 @@ class ITAEncoder(nn.Module):
         result = encoder.round_trip(code)
     """
 
-    def __init__(self, model_name: str = "Qwen/Qwen2.5-Coder-0.5B-Instruct",
+    def __init__(self, model_name: str = "answerdotai/ModernBERT-base",
                  latent_dim: int = 256,
                  mode: str = "continuous",
                  fsq_levels: Optional[List[int]] = None,
@@ -552,6 +552,28 @@ class ITAEncoder(nn.Module):
                 else latent.continuous.numel()
             ),
         }
+
+    @torch.no_grad()
+    def steer(self, code_text: str,
+              steering_vector: torch.Tensor,
+              strength: float = 1.0,
+              mode: str = "add") -> dict:
+        """编码 → steering → 解码 全流程
+
+        Args:
+            code_text: 原始代码
+            steering_vector: 转向向量 (latent_dim,)
+            strength: 控制强度（推荐 0.5-3.0）
+            mode: "add" / "project" / "ablate"
+
+        Returns:
+            result: 包含 steered_code 和指标的字典
+        """
+        from src.steering import SteeringAgent
+        agent = SteeringAgent(encoder=self)
+        result = agent.round_trip_steer(
+            code_text, steering_vector, strength, mode)
+        return result
 
     @torch.no_grad()
     def eval_core_set(self, dataset,

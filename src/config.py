@@ -11,7 +11,7 @@ TESTS_DIR = PROJECT_ROOT / "tests"
 DOCS_DIR = PROJECT_ROOT / "docs"
 
 # ── 默认模型配置 ──
-DEFAULT_ENCODER_MODEL = "Qwen/Qwen2.5-Coder-1.5B-Instruct"
+DEFAULT_ENCODER_MODEL = "answerdotai/ModernBERT-base"
 DEFAULT_DECODER_MODEL = "Qwen/Qwen2.5-Coder-1.5B-Instruct"
 
 # ── FSQ 量化器参数 ──

@@ -457,9 +457,8 @@ class ITADecoder:
 
         # 提取隐向量
         if latent_code.continuous is not None:
-            memory = latent_code.continuous  # (1, seq_len, d_model)
+            memory = latent_code.continuous  # (1, hidden_dim) or (1, seq_len, d_model)
         elif latent_code.codes is not None:
-            # FSQ 码字 → reshape for decoder
             memory = latent_code.codes.float().unsqueeze(0)  # (1, n_codes, code_dim)
         else:
             return latent_code.code_text, {
@@ -470,6 +469,11 @@ class ITADecoder:
             }
 
         # 确保在正确设备上
+        memory = memory.to(self.device)
+
+        # 确保 memory 是 3D (batch, seq_len, d_model)
+        if memory.dim() == 2:
+            memory = memory.unsqueeze(1)  # (1, 1, d_model)
         memory = memory.to(self.device)
 
         # 如果模型未训练，返回原始代码
