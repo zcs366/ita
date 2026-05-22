@@ -29,14 +29,14 @@ class TestHiddenStateExtractor:
         ext = HiddenStateExtractor(mock=True)
         assert ext.mock is True
         assert ext._loaded is False
-        assert ext.hidden_dim == 896  # Qwen2.5-Coder-0.5B
+        assert ext.hidden_dim == 768  # ModernBERT-base
 
     def test_mock_extract_returns_tensor(self):
         ext = HiddenStateExtractor(mock=True)
         code = "def foo(): return 42"
         h = ext(code)
         assert isinstance(h, torch.Tensor)
-        assert h.shape == (1, 896)
+        assert h.shape == (1, 768)
         assert h.dtype == torch.float32
 
     def test_mock_extract_deterministic(self):
@@ -58,15 +58,15 @@ class TestHiddenStateExtractor:
         """空代码也应产生向量"""
         ext = HiddenStateExtractor(mock=True)
         h = ext("")
-        assert h.shape == (1, 896)
+        assert h.shape == (1, 768)
         assert not torch.isnan(h).any()
 
     def test_mock_extract_long_code(self):
         """长代码不应崩溃"""
         ext = HiddenStateExtractor(mock=True)
-        long_code = "\n".join([f"x{i} = {i}" for i in range(100)])
+        long_code = "\\n".join([f"x{i} = {i}" for i in range(100)])
         h = ext(long_code)
-        assert h.shape == (1, 896)
+        assert h.shape == (1, 768)
 
     def test_model_name_mapping(self):
         ext = HiddenStateExtractor(
